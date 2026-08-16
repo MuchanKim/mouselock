@@ -27,6 +27,9 @@ struct ContentView: View {
                     )).disabled(self.appState.active)
                 }
                 Toggle("Always", isOn: $appState.active)
+                Text("Mouse Lock: \(appState.isEnabled ? "ON" : "OFF") · Control + Shift + M")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }.padding(30).padding(.top, -5).frame(width: 340)
     }

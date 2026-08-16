@@ -1,4 +1,5 @@
 import SwiftUI
+import Carbon
 
 @main
 struct mouselockApp: App {
@@ -9,11 +10,22 @@ struct mouselockApp: App {
         WindowGroup {
             ContentView(appState: appState)
         }
+
+        MenuBarExtra {
+            Toggle("Mouse Lock", isOn: $appState.isEnabled)
+            Divider()
+            Text("Shortcut: Control + Shift + M")
+        } label: {
+            Image(systemName: appState.isEnabled ? "lock.fill" : "lock.open.fill")
+                .accessibilityLabel(appState.isEnabled ? "Mouselock On" : "Mouselock Off")
+        }
     }
 }
 
 class AppState: ObservableObject {
     static let shared = AppState();
+
+    @Published var isEnabled: Bool = true;
     
     @Published var games: Dictionary<String, String> = [
         "com.riotgames.LeagueofLegends.GameClient": "1/League of Legends"
@@ -37,6 +49,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var lastTime: TimeInterval = 0;
     var lastDeltaX: CGFloat = 0;
     var lastDeltaY: CGFloat = 0;
+
+    private let toggleShortcutKeyCode = CGKeyCode(kVK_ANSI_M);
+    private var globalKeyMonitor: Any?;
+    private var localKeyMonitor: Any?;
         
     func applicationDidFinishLaunching(_ notification: Notification) {
         
@@ -46,6 +62,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 AppState.shared.activegames.removeValue(forKey: key);
             }
         }
+
+        globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.toggleMouseLockIfNeeded(for: event);
+        };
+
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.toggleMouseLockIfNeeded(for: event);
+            return event;
+        };
         
         NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged], handler: {(event: NSEvent) in
             if (self.lastTime != 0) { // ignore old events
@@ -54,6 +79,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     self.lastDeltaY = 0;
                     return;
                 }
+            }
+
+            if (AppState.shared.isEnabled == false) {
+                return;
             }
             
             // pause if not activated
@@ -87,6 +116,28 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             CGWarpMouseCursorPosition(CGPoint(x: xPoint, y: yPoint));
             self.lastTime = ProcessInfo.processInfo.systemUptime;
         });
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if let globalKeyMonitor {
+            NSEvent.removeMonitor(globalKeyMonitor);
+        }
+
+        if let localKeyMonitor {
+            NSEvent.removeMonitor(localKeyMonitor);
+        }
+    }
+
+    private func toggleMouseLockIfNeeded(for event: NSEvent) {
+        let relevantModifiers = event.modifierFlags.intersection([.command, .control, .option, .shift]);
+
+        guard event.isARepeat == false,
+              event.keyCode == toggleShortcutKeyCode,
+              relevantModifiers == [.control, .shift] else {
+            return;
+        }
+
+        AppState.shared.isEnabled.toggle();
     }
 }
 
